@@ -1,0 +1,6 @@
+{
+  "name": "QueerMap: Anonymous LGBTQ+ Stories",
+  "description": "A community-sourced map for LGBTQ+ individuals to share anonymous stories, connect through private messaging, and build community safely.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": []
+}

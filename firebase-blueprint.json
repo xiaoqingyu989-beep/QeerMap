@@ -1,0 +1,84 @@
+{
+  "entities": {
+    "Story": {
+      "title": "Story",
+      "description": "An anonymous story shared on the map.",
+      "type": "object",
+      "properties": {
+        "content": { "type": "string", "description": "The story text." },
+        "orientation": { "type": "string", "description": "The sexual orientation associated with the story." },
+        "authorId": { "type": "string", "description": "The UID of the author." },
+        "location": {
+          "type": "object",
+          "properties": {
+            "lat": { "type": "number" },
+            "lng": { "type": "number" },
+            "address": { "type": "string" }
+          }
+        },
+        "likesCount": { "type": "number" },
+        "commentsCount": { "type": "number" },
+        "status": { 
+          "type": "string", 
+          "enum": ["pending", "approved", "rejected"],
+          "description": "The moderation status of the story." 
+        },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["content", "orientation", "authorId", "location", "status", "createdAt"]
+    },
+    "Comment": {
+      "title": "Comment",
+      "description": "A comment on a story.",
+      "type": "object",
+      "properties": {
+        "storyId": { "type": "string" },
+        "content": { "type": "string" },
+        "authorId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["storyId", "content", "authorId", "createdAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "A private anonymous chat between two users.",
+      "type": "object",
+      "properties": {
+        "participants": { "type": "array", "items": { "type": "string" } },
+        "lastMessageAt": { "type": "string", "format": "date-time" },
+        "revealed": { "type": "object", "description": "Map of UID to boolean indicating if they revealed their profile." },
+        "messageCount": { "type": "number" }
+      }
+    },
+    "Message": {
+      "title": "Message",
+      "description": "A message in a conversation.",
+      "type": "object",
+      "properties": {
+        "conversationId": { "type": "string" },
+        "senderId": { "type": "string" },
+        "content": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user profile information.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "displayName": { "type": "string" },
+        "bio": { "type": "string" },
+        "orientation": { "type": "string" },
+        "photoURL": { "type": "string" }
+      }
+    }
+  },
+  "firestore": {
+    "/stories/{storyId}": { "schema": "Story", "description": "Public anonymous stories." },
+    "/stories/{storyId}/comments/{commentId}": { "schema": "Comment", "description": "Comments on stories." },
+    "/conversations/{convId}": { "schema": "Conversation", "description": "Private chats." },
+    "/conversations/{convId}/messages/{msgId}": { "schema": "Message", "description": "Messages in chats." },
+    "/users/{userId}": { "schema": "UserProfile", "description": "Private user profiles." }
+  }
+}

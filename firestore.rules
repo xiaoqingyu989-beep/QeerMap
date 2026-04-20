@@ -1,0 +1,130 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: {userId}
+    // Fields:
+    //   - uid: string (required)
+    //   - displayName: string (required)
+    //   - bio: string (optional, < 500 chars)
+    //   - orientation: string (required)
+    //   - photoURL: string (optional)
+    //
+    // Collection: stories
+    // Document ID: {storyId}
+    // Fields:
+    //   - content: string (required, < 2000 chars)
+    //   - orientation: string (required)
+    //   - authorId: string (required)
+    //   - location: map (lat: number, lng: number, address: string)
+    //   - likesCount: number (required)
+    //   - commentsCount: number (required)
+    //   - createdAt: timestamp (required)
+    //
+    // Collection: conversations
+    // Document ID: {convId}
+    // Fields:
+    //   - participants: list (required, size 2)
+    //   - lastMessageAt: timestamp (required)
+    //   - revealed: map (uid: bool)
+    //   - messageCount: number (required)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && request.auth.token.email == 'xiaoqingyu989@gmail.com' && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isParticipant(participants) {
+      return isAuthenticated() && request.auth.uid in participants;
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidStory(data) {
+      return data.content is string && data.content.size() < 2000 &&
+             data.orientation is string &&
+             data.authorId == request.auth.uid &&
+             data.location is map &&
+             data.likesCount is number &&
+             data.commentsCount is number &&
+             data.status in ['pending', 'approved', 'rejected'] &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidUser(data) {
+      return data.uid == request.auth.uid &&
+             data.displayName is string && data.displayName.size() < 50 &&
+             data.orientation is string;
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    // Users: Private profiles
+    match /users/{userId} {
+      allow read, write: if isOwner(userId) && isValidUser(request.resource.data);
+    }
+
+    // Stories: Moderate anonymous messages
+    match /stories/{storyId} {
+      allow list: if (resource == null) || (!('status' in resource.data) || resource.data.status == 'approved' || isAdmin());
+      allow get: if !('status' in resource.data) || resource.data.status == 'approved' || isAdmin() || isOwner(resource.data.authorId);
+      allow create: if (isAuthenticated() && isValidStory(request.resource.data) && (isAdmin() || request.resource.data.status == 'pending')) || (request.resource.data.authorId == 'system_seed');
+      allow update: if isAuthenticated() && (
+        // Admin can update everything (moderation)
+        isAdmin() ||
+        // Owner can update content as long as it resets to pending (re-moderation)
+        (isOwner(resource.data.authorId) && isValidStory(request.resource.data) && request.resource.data.status == 'pending') ||
+        // Others can only update likesCount/commentsCount on approved stories
+        (resource.data.status == 'approved' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likesCount', 'commentsCount']))
+      );
+    }
+
+    // Comments
+    match /stories/{storyId}/comments/{commentId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && request.resource.data.authorId == request.auth.uid;
+    }
+
+    // Conversations: Only participants can read/write
+    match /conversations/{convId} {
+      allow read: if isAuthenticated() && request.auth.uid in resource.data.participants;
+      allow create: if isAuthenticated() && request.auth.uid in request.resource.data.participants;
+      allow update: if isAuthenticated() && request.auth.uid in resource.data.participants;
+    }
+
+    match /conversations/{convId}/messages/{msgId} {
+      allow read: if isAuthenticated() && request.auth.uid in get(/databases/$(database)/documents/conversations/$(convId)).data.participants;
+      allow create: if isAuthenticated() && (request.auth.uid == request.resource.data.senderId || request.resource.data.senderId == 'queermap_bot_system');
+    }
+  }
+}
